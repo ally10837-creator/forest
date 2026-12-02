@@ -1292,6 +1292,7 @@ body.audio-settings-open { overflow: hidden; }
   </div>
   <div class="nav-right">
     <button class="nav-btn" onclick="showPage(&#39;child&#39;)" id="nav-child">🍽️ 點餐</button>
+    <button class="nav-btn" type="button" onclick="showPage('hanzi')" id="nav-hanzi">📚 國語測驗</button>
     <button class="nav-btn" onclick="showPage(&#39;mama&#39;)" id="nav-mama">👑 媽媽</button>
     <button class="nav-btn nav-icon-btn" onclick="openAudioSettings()" id="nav-audio-settings" aria-label="音訊設定" title="音訊設定">⚙</button>
   </div>
@@ -1475,6 +1476,11 @@ body.audio-settings-open { overflow: hidden; }
 <!-- ═══════════════════════════════════════════ -->
 <!--              MAMA PAGE                      -->
 <!-- ═══════════════════════════════════════════ -->
+<div id="hanzi-page" class="page">
+  <iframe id="hanzi-frame" title="國語測驗" allow="autoplay"
+    style="border:0;width:100%;height:82vh;height:82dvh;display:block;border-radius:16px"></iframe>
+</div>
+
 <div id="mama-page" class="page">
   <!-- Lock Screen -->
   <div class="mama-lock" id="mama-lock">
@@ -2746,6 +2752,15 @@ function showPage(page) {
   });
   document.getElementById(page + '-page').classList.add('active');
   document.getElementById('nav-child').classList.toggle('active', page === 'child');
+  document.getElementById('nav-hanzi').classList.toggle('active', page === 'hanzi');
+  if (page === 'hanzi') {
+    const frame = document.getElementById('hanzi-frame');
+    const grade = currentChild === 'harris' ? '1' : '5';
+    if (frame.dataset.grade !== grade) {
+      frame.dataset.grade = grade;
+      frame.src = 'hanzi-quiz.html?grade=' + grade;
+    }
+  }
   document.getElementById('nav-mama').classList.toggle('active',  page === 'mama');
   if (page === 'mama' && mamaUnlocked) {
     loadMamaTab(currentMamaTab);
