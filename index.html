@@ -1214,6 +1214,17 @@ body.audio-settings-open { overflow: hidden; }
 }
 /* ══════════════════ */
 
+
+.child-subtabs{display:flex;gap:0;overflow-x:auto;border-bottom:2px solid #e0d0c0;background:white;scrollbar-color:#956e49 #f7eee0}
+.child-subtabs>button{min-width:0}
+#subtab-hanzi{flex:1 1 0%;padding:11px;border:0;background:white;color:#999;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
+#subtab-hanzi img{object-fit:contain;flex:none}
+.owl-greeting{display:flex;align-items:center;gap:12px;margin:14px;padding:10px 16px;background:#fff4da;border:2px solid var(--cocoa);border-radius:18px;color:var(--cocoa)}
+.owl-greeting img{width:clamp(72px,22vw,104px);height:auto;object-fit:contain;flex:none}
+.owl-greeting h2,.owl-greeting p{margin:4px 0}
+.owl-greeting h2{font-size:20px}.owl-greeting p{font-size:16px}
+#hanzi-frame{border:0;width:100%;height:82vh;height:82dvh;display:block;border-radius:16px}
+@media(max-width:760px){.child-subtabs>button{flex:0 0 6.1rem!important;min-height:64px;padding:8px!important}}
 </style>
 </head>
 <body>
@@ -1292,7 +1303,6 @@ body.audio-settings-open { overflow: hidden; }
   </div>
   <div class="nav-right">
     <button class="nav-btn" onclick="showPage(&#39;child&#39;)" id="nav-child">🍽️ 點餐</button>
-    <button class="nav-btn" type="button" onclick="showPage('hanzi')" id="nav-hanzi">📚 國語測驗</button>
     <button class="nav-btn" onclick="showPage(&#39;mama&#39;)" id="nav-mama">👑 媽媽</button>
     <button class="nav-btn nav-icon-btn" onclick="openAudioSettings()" id="nav-audio-settings" aria-label="音訊設定" title="音訊設定">⚙</button>
   </div>
@@ -1318,7 +1328,7 @@ body.audio-settings-open { overflow: hidden; }
   </div>
 
   <!-- Sub tabs: 點餐 / 賺coins -->
-  <div style="display:flex; gap:0; border-bottom:2px solid #e0d0c0; background:white;">
+  <div class="child-subtabs" role="navigation" aria-label="森林餐館分頁">
     <button onclick="switchSubTab(&#39;menu&#39;)" id="subtab-menu" style="flex: 1 1 0%; padding: 11px; border-width: medium; border-style: none; border-color: currentcolor; border-image: initial; background: var(--mango); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--cocoa);">
       🐻 小熊美味餐館
     </button>
@@ -1337,8 +1347,11 @@ body.audio-settings-open { overflow: hidden; }
     <button onclick="switchSubTab('forestpet')" id="subtab-forestpet" style="flex:1;padding:11px;border:none;background:white;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;color:#999;">
       🐾 森林夥伴
     </button>
+    <button type="button" onclick="switchSubTab('hanzi')" id="subtab-hanzi">
+      <img src="owl-teacher.webp" width="28" height="28" alt=""> 貓頭鷹老師
+    </button>
   </div>
-  <div style="display:flex; justify-content:flex-end; padding:10px 14px 0;">
+  <div id="child-refresh-row" style="display:flex; justify-content:flex-end; padding:10px 14px 0;">
     <button onclick="manualRefreshChild()" id="refresh-btn" style="background:white;border:2px solid var(--cocoa);border-radius:50px;padding:6px 14px;font-family:inherit;font-size:12px;font-weight:700;color:var(--cocoa);cursor:pointer;display:flex;align-items:center;gap:5px;box-shadow:2px 2px 0 var(--cocoa);">
       🔄 立即更新
     </button>
@@ -1467,6 +1480,14 @@ body.audio-settings-open { overflow: hidden; }
     <div id="bank-detail" style="padding:0 14px 80px;"></div>
   </div>
 
+  <section id="sub-hanzi" class="sub-panel" aria-label="貓頭鷹老師的國語教室">
+    <div class="owl-greeting">
+      <img src="owl-teacher.webp" alt="戴圓眼鏡、拿著綠色書本的貓頭鷹老師" width="104" height="104">
+      <div><h2>貓頭鷹老師</h2><p>今天想挑戰哪一課？</p></div>
+    </div>
+    <iframe id="hanzi-frame" title="貓頭鷹老師的國語測驗" allow="autoplay"></iframe>
+  </section>
+
   <!-- Cart FAB -->
   <button class="cart-fab" onclick="openCart()" id="cart-fab" style="display:none;">🐰 蔓蔓 的購物車 <span class="cart-count" id="cart-count">0</span></button>
   <!-- Birthday FAB（候選版）：今天是目前這位孩子的生日才顯示，點了重新打開生日卡片 -->
@@ -1476,11 +1497,6 @@ body.audio-settings-open { overflow: hidden; }
 <!-- ═══════════════════════════════════════════ -->
 <!--              MAMA PAGE                      -->
 <!-- ═══════════════════════════════════════════ -->
-<div id="hanzi-page" class="page">
-  <iframe id="hanzi-frame" title="國語測驗" allow="autoplay"
-    style="border:0;width:100%;height:82vh;height:82dvh;display:block;border-radius:16px"></iframe>
-</div>
-
 <div id="mama-page" class="page">
   <!-- Lock Screen -->
   <div class="mama-lock" id="mama-lock">
@@ -2752,15 +2768,6 @@ function showPage(page) {
   });
   document.getElementById(page + '-page').classList.add('active');
   document.getElementById('nav-child').classList.toggle('active', page === 'child');
-  document.getElementById('nav-hanzi').classList.toggle('active', page === 'hanzi');
-  if (page === 'hanzi') {
-    const frame = document.getElementById('hanzi-frame');
-    const grade = currentChild === 'harris' ? '1' : '5';
-    if (frame.dataset.grade !== grade) {
-      frame.dataset.grade = grade;
-      frame.src = 'hanzi-quiz.html?grade=' + grade;
-    }
-  }
   document.getElementById('nav-mama').classList.toggle('active',  page === 'mama');
   if (page === 'mama' && mamaUnlocked) {
     loadMamaTab(currentMamaTab);
@@ -2813,7 +2820,7 @@ async function switchChild(id) {
 }
 
 // ── SUB TABS ──
-const SUB_TAB_IDS = ['menu','chores','orders','penalty','bank','forestpet'];
+const SUB_TAB_IDS = ['menu','chores','penalty','orders','bank','forestpet','hanzi'];
 const _pendingPenaltyAudioFromNavigation = new Set();
 function switchSubTab(tab, userInitiated = true) {
   cancelPendingVoiceSequence(); // Audio UX v1.0：切分頁時取消尚未播放的延遲 Voice
@@ -2828,7 +2835,13 @@ function switchSubTab(tab, userInitiated = true) {
     btn.style.background = t===tab ? 'var(--mango)' : 'white';
     btn.style.color = t===tab ? 'var(--cocoa)' : '#999';
   });
+  document.getElementById('child-refresh-row').style.display = tab === 'hanzi' ? 'none' : 'flex';
+  updateCartFab();
   renderSubTab(tab, { userInitiated });
+  if (tab === 'hanzi') {
+    document.getElementById('subtab-hanzi').scrollIntoView({block:'nearest',inline:'nearest'});
+    return;
+  }
   if (tab === 'forestpet') {
     const entryChild = currentChild;
     // renderSubTab 已先以可信快取畫小屋；接著只查目前孩子的最小 pet view。
@@ -2841,6 +2854,15 @@ function switchSubTab(tab, userInitiated = true) {
 }
 
 function renderSubTab(tab, options = {}) {
+  if (tab === 'hanzi') {
+    const frame = document.getElementById('hanzi-frame');
+    const grade = currentChild === 'harris' ? '1' : '5';
+    if (frame.dataset.grade !== grade) {
+      frame.dataset.grade = grade;
+      frame.src = 'hanzi-quiz.html?grade=' + grade;
+    }
+    return;
+  }
   const data = allData[currentChild];
   if (tab === 'forestpet') { renderForestPet(data || {}); return; }
   // 「尚未載入」不等於「真的是 0 筆」；只有分區 API 成功後才能進入空清單判斷。
@@ -7746,7 +7768,7 @@ function updateCartFab() {
   const m = MEMBERS[currentChild];
   document.getElementById('cart-fab').innerHTML =
     `${m.avatar} ${m.name} 的購物車 <span class="cart-count" id="cart-count">${count}</span>`;
-  document.getElementById('cart-fab').style.display = count > 0 ? 'flex' : 'none';
+  document.getElementById('cart-fab').style.display = count > 0 && currentSubTab !== 'hanzi' ? 'flex' : 'none';
   if (count > 0) setTimeout(syncOverlayPositions, 0);
 }
 
@@ -10951,7 +10973,7 @@ void loadChildSection_('menu', currentChild, { reason: 'page-load' }).finally(()
 async function backgroundChildTick_() {
   // 只在孩子頁面時更新，不打擾媽媽後台
   const childPageActive = document.getElementById('child-page').classList.contains('active');
-  if (childPageActive) {
+  if (childPageActive && currentSubTab !== 'hanzi') {
     if (currentSubTab === 'forestpet') {
       const childId = currentChild;
       // 背景 30 秒 tick 一律 silent：抓餘額/寵物/驚喜樹資料，但只有資料真的變且安全才重畫。
