@@ -17,7 +17,8 @@ async function forestCoinRequest(request) {
 }
 function forestCoinRefresh() {
   const status=$('coinLinkStatus');
-  status.textContent=coinLink ? '已連結森林餐館・'+(coinLink.grade===1?'小一上':'小五上') : '輸入自己的領幣碼，每課首次拿到 100 分，可領 40 枚金幣，每天限領一次。';
+  status.textContent=coinLink ? '已連結森林餐館・'+(coinLink.grade===1?'小一上':'小五上') : '輸入自己的領幣碼，首次答對一題累積 1 枚，當天滿 40 枚可領取。';
+  refreshPiggyBank();
   $('coinForm').hidden=!!coinLink;
   $('coinUnlink').hidden=!coinLink;
   $('gradeOne').disabled=!!coinLink && coinLink.grade!==1;
@@ -63,53 +64,58 @@ function setupForestCoinLink() {
   forestCoinRefresh();
   if(coinLink && grade!==coinLink.grade) switchGrade(coinLink.grade,false);
 }
-function showForestCoinReward(parent,linkedRound) {
-  if(!linkedRound || linkedRound.grade!==grade || (grade===1 && active>=lessons.length)) return;
-  if(firstTry!==questions.length) {
-    const notice=document.createElement('p');
-    notice.textContent='每課首次拿到 100 分可領 40 枚金幣，再試一次吧！';
-    parent.append(notice);
-    return;
-  }
-  const card=document.createElement('aside');
-  card.className='restaurant';
-  const status=document.createElement('p');
-  status.setAttribute('role','status');
-  status.textContent='🪙 正在向森林餐館登記金幣…';
-  card.append(status);
-  parent.append(card);
-  const link=document.createElement('a');
-  link.href='https://ally10837-creator.github.io/forest/';
-  link.textContent='回森林餐館';
-  link.target='_blank';
-  link.rel='noopener noreferrer';
-  if(!embeddedGrade) card.append(link);
-  const claim={action:'hanziReward',code:linkedRound.code,edition:grade===1?'nan115':'kan115',lesson:active,completed:questions.length,firstTry};
-  const retry=button('重試入帳',send,card);
-  retry.hidden=true;
-  async function send() {
-    retry.hidden=true;
-    status.textContent='🪙 正在向森林餐館登記金幣…';
+let piggyQueue = Promise.resolve();
+const taipeiDay = () => new Intl.DateTimeFormat('sv-SE', {
+  timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit'
+}).format(new Date());
+
+// 單題寫入遇到短暫斷線、伺服器忙碌時，用「同一個日期、課次、題號」重送：
+// 後端依帳戶、日期、課次、題號去重，重送不會多算。領取不自動重送，按鈕仍在，由孩子再按一次（後端同樣只入帳一次）。
+const piggyRetryDelays = [2000, 6000, 15000];
+function piggyRequest(action, details = {}, account = coinLink, date = taipeiDay(), attempt = 0) {
+  piggyQueue = piggyQueue.then(async () => {
+    if (coinLink !== account || !account || date !== taipeiDay()) return;
+    const status = $('piggyStatus');
+    const claim = $('piggyClaim');
+    claim.disabled = true;
+    let retryable = true;
     try {
-      const result=await forestCoinRequest(claim);
-      if(result.status==='awarded') {
-        status.textContent='🪙 已存入森林餐館 '+result.added+' 枚金幣！';
-        if(card.isConnected) { celebrate('🪙 ✨'); tone(true); }
-      } else if(result.status==='already') {
-        status.textContent='這一課的滿分金幣已經領過了。';
-      } else if(result.status==='daily_limit') {
-        status.textContent='今天的 40 枚金幣已經領過了。這課可以改天再挑戰。';
-      } else if(result.status==='review') {
-        status.textContent='這筆金幣需要家長核對入帳紀錄。';
-      } else if(result.status==='busy') {
-        throw Error('忙碌');
-      } else {
-        status.textContent='這次的連結已失效，請重新連結再闖關。';
+      const result = await forestCoinRequest({ action, code:account.code,
+        edition:account.grade===1?'nan115':'kan115', date, ...details });
+      if (coinLink !== account || date !== taipeiDay()) return;
+      if (result.status !== 'ok' || result.date !== date ||
+          !Number.isInteger(result.total) || result.total < 0 || result.total > 40 ||
+          typeof result.claimed !== 'boolean') {
+        retryable = result.status === 'busy' || result.status === 'retry';
+        throw Error('撲滿資料無法確認');
       }
+      status.textContent = result.claimed ? '今日已領取 40 枚代幣' : result.total+'／40 枚';
+      claim.hidden = result.claimed || result.total !== 40;
     } catch {
-      status.textContent='暫時無法確認金幣是否入帳，可以安全地重試。';
-      retry.hidden=false;
+      if (coinLink === account) status.textContent = '暫時無法同步撲滿，請稍後再確認。';
+      if (action === 'hanziPiggyAnswer' && retryable && attempt < piggyRetryDelays.length && coinLink === account) {
+        setTimeout(() => piggyRequest(action, details, account, date, attempt + 1), piggyRetryDelays[attempt]);
+      }
+    } finally {
+      claim.disabled = false;
     }
-  }
-  send();
+  });
 }
+function refreshPiggyBank() {
+  $('piggyClaim').hidden = true;
+  $('piggyClaim').onclick = () => piggyRequest('hanziPiggyClaim');
+  $('piggyStatus').textContent = coinLink ? '正在讀取今日進度…' : '連結森林餐館後即可累積代幣。';
+  if (coinLink) piggyRequest('hanziPiggyStatus');
+}
+function recordPiggyBankAnswer(account, lesson, question) {
+  if (!account || (account.grade===1 && lesson>=lessons.length)) return;
+  piggyRequest('hanziPiggyAnswer', { lesson, question }, account);
+}
+let piggyDisplayedDay = taipeiDay();
+setInterval(() => {
+  const date = taipeiDay();
+  if (date !== piggyDisplayedDay) {
+    piggyDisplayedDay = date;
+    refreshPiggyBank();
+  }
+}, 1000);

@@ -12,68 +12,11 @@ const fiveLessons=gradeFive.map(([title,list,word,sentence,,,,vocab])=>{
     [lead,'',dictionaryRadicals[lead],taiwanStrokes[lead].medians.length,word,sentence].join('|')];
 });
 const currentLessons=()=>grade===5 ? fiveLessons : [...lessons,...extras];
-const gradeFiveMenuKey='hanzi-forest-restaurant-grade5-kan115-v1';
 const gradeFiveEdition='kan115';
-let fiveMenus={};
-try { fiveMenus=JSON.parse(localStorage.getItem(gradeFiveMenuKey)||'{}')||{}; } catch {}
-const currentMenus=()=>grade===5 ? fiveMenus : menus;
 let questions = [];
 let advanceTimer;
-let servedThisRound=false;
 let round=0;
 let linkedRound=null;
-const restaurantKey='hanzi-forest-restaurant-v1';
-let menus={};
-try { menus=JSON.parse(localStorage.getItem(restaurantKey)||'{}')||{}; } catch {}
-const menu=[
-  ['🐰','小白兔','🥕','紅蘿蔔鬆餅'],
-  ['🐿️','小松鼠','🌰','栗子飯糰'],
-  ['🦔','小刺蝟','🍎','蘋果派'],
-  ['🐻','小熊','🫐','藍莓麵包'],
-  ['🦊','小狐狸','🍓','草莓蛋糕'],
-  ['🦦','小水獺','🌽','玉米濃湯'],
-  ['🦌','小鹿','🍄','蘑菇燉飯']
-];
-function dishForLesson() { return menu[active % menu.length]; }
-function updateRestaurant() {
-  const [icon,guest,food,dish]=dishForLesson();
-  $('guest').textContent=icon+' '+guest+'想吃'+dish;
-  $('basket').textContent=food+' 食材 '+stars;
-  const album=$('menuAlbum');
-  album.replaceChildren();
-  menu.forEach(([animal,name,ingredient,meal],index)=>{
-    const item=document.createElement('li');
-    item.textContent=currentMenus()[index] ? animal+' '+meal+' × '+currentMenus()[index] : '🔒 '+name+'的餐點';
-    album.append(item);
-  });
-}
-function showServing(parent) {
-  const [icon,guest,food,dish]=dishForLesson();
-  const card=document.createElement('aside');
-  card.className='restaurant';
-  const title=document.createElement('h3');
-  title.textContent='🍽️ 森林餐廳';
-  const note=document.createElement('p');
-  note.setAttribute('role','status');
-  note.textContent='把 '+stars+' 份'+food+'食材做成'+dish+'，請'+guest+'吃飯。';
-  card.append(title,note);
-  const resultRound=round;
-  const serve=button('端上餐點',()=>{
-    if(servedThisRound || round!==resultRound || step!==questions.length) return;
-    servedThisRound=true;
-    const key=active%menu.length;
-    const album=currentMenus();
-    album[key]=(album[key]||0)+1;
-    let saved=true;
-    try { localStorage.setItem(grade===5?gradeFiveMenuKey:restaurantKey,JSON.stringify(album)); } catch { saved=false; }
-    note.textContent=icon+' 吃飽了！'+dish+(saved?'已收進餐點圖鑑。':'已加入本次的餐點圖鑑。');
-    serve.hidden=true;
-    updateRestaurant();
-    celebrate(icon+' 🍽️ 💛');
-    tone(true);
-  },card,'primary');
-  parent.append(card);
-}
 function celebrate(icons) {
   const star=document.createElement('span');
   star.className='spark';
@@ -137,14 +80,15 @@ function feedback(ok,message,attempt="") {
     else mistakes.push({step,prompt:$('prompt').textContent,answer:expectedAnswer,attempts:[attempt||message]});
     return;
   }
-  if (!missed) firstTry++;
+  if (!missed) {
+    firstTry++;
+    recordPiggyBankAnswer(linkedRound, active, step);
+  }
   solved=true; stars++;
   $('score').textContent='⭐ '+stars;
   $('bar').value=stars;
   advanceTimer=setTimeout(advance,1000);
-  updateRestaurant();
-  const [animal,,ingredient]=dishForLesson();
-  celebrate(animal+' '+ingredient+' ✨');
+  celebrate('⭐ ✨');
 }
 function pad(parent,model,complete) {
   const canvas=document.createElement('canvas');
@@ -468,8 +412,7 @@ function render(focus=false,readAloud=false) {
       perfect.textContent='每一題都一次答對！';
       box.append(perfect);
     }
-    showServing(box);
-    showForestCoinReward(box,linkedRound);
+
     const bonusChar=grade===5 ? gradeFive[active][6] : languagePractice[active]?.[2];
     if(bonusChar) {
       const char=bonusChar;
@@ -484,8 +427,7 @@ function render(focus=false,readAloud=false) {
 }
 function start(index,focus=true) {
   linkedRound=coinLink?.grade===grade ? coinLink : null;
-  active=index; step=0; stars=0; firstTry=0; mistakes=[]; servedThisRound=false; round++;
-  updateRestaurant();
+  active=index; step=0; stars=0; firstTry=0; mistakes=[]; round++;
   $('tabs').replaceChildren();
   const all=currentLessons();
   all.forEach(([title],i)=>{
