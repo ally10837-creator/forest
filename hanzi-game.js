@@ -426,7 +426,7 @@ function render(focus=false,readAloud=false) {
   if(focus) prompt.focus();
 }
 function start(index,focus=true) {
-  linkedRound=coinLink?.grade===grade ? coinLink : null;
+  linkedRound=piggyAccount();
   active=index; step=0; stars=0; firstTry=0; mistakes=[]; round++;
   $('tabs').replaceChildren();
   const all=currentLessons();
@@ -501,7 +501,7 @@ $('add').onsubmit=event=>{
   extras=updated; form.reset(); $('addStatus').textContent='已新增「'+title+'」。'; start(lessons.length+extras.length-1);
 };
 function switchGrade(nextGrade,focus=true) {
-  if((embeddedGrade && embeddedGrade!==nextGrade) || (coinLink && coinLink.grade!==nextGrade)) return;
+  if(embeddedGrade && embeddedGrade!==nextGrade) return;
   if(grade===nextGrade) return;
   grade=nextGrade;
   $('gradeOne').setAttribute('aria-pressed',String(grade===1));
@@ -512,11 +512,12 @@ function switchGrade(nextGrade,focus=true) {
   $('parentZone').hidden=grade===5;
   showGrades();
   start(0,focus);
+  refreshPiggyBank();
 }
 $('gradeOne').onclick=()=>switchGrade(1);
 $('gradeFive').onclick=()=>switchGrade(5);
 $('gradeSelector').hidden=!!embeddedGrade;
-setupForestCoinLink();
 if(embeddedGrade===5 && grade!==5) switchGrade(5,false);
 showGrades();
 start(0,false);
+startPiggyBank();
