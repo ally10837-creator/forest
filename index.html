@@ -6624,6 +6624,69 @@ function petBath() {
   };
 })();
 
+// P-PetPhase2ADiag 方案 A（v2，2026-12 依目前正式版本重做，未部署）：包住 callPhase2A 一次，
+// 為每一次經過 callPhase2A 的森林夥伴請求（共 14 種動作，包含 callPetMutationWithRecovery_ 的
+// 查詢與續跑）記一筆「哪個動作、花多久、成功或失敗、錯誤代碼」到既有的 petDiagLog_。
+// 只記白名單欄位：action／reqId／ms／ok／error，不記 childId、deviceToken、
+// clientRequestId、petName 或任何請求／回應內容。
+// 補強 1（診斷失敗隔離）：整段記錄的組裝與呼叫都包在這個包裝層自己的 try/catch 裡，
+//   診斷再怎麼出錯，也不會改變 callPhase2A 的回傳值、拋出的錯誤，或寫入動作的重送恢復流程。
+// 補強 2（錯誤代碼隱私）：error 只記下面這份白名單內的代碼（後端實際會回的錯誤碼＋前端有
+//   處理的錯誤碼＋逾時／網路錯誤等傳輸層代碼），其餘一律記成 'unlisted_error_code'，
+//   不記原始字串；callPhase2A 回給呼叫端的內容完全不受影響。
+const _PET_DIAG_KNOWN_ERROR_CODES_ = new Set([
+  'accessory_not_owned', 'accessory_stage_locked', 'already_cared_today', 'already_fed_today', 'already_has_pet', 'already_owned', 'client_upgrade_required', 'configuration_error', 'conflict', 'credential_conflict', 'daily_feed_limit_reached', 'device_limit_reached', 'device_token_required', 'error_unsynced', 'expired', 'fruit_not_available', 'insufficient_funds', 'insufficient_inventory', 'internal_error', 'invalid_body', 'invalid_data', 'invalid_pin', 'invalid_request', 'invalid_response_shape', 'invalid_token', 'locked', 'mismatch', 'missing_child_id', 'missing_params', 'missing_pet_name', 'not_configured', 'not_found', 'pet_not_found', 'pet_not_ready', 'transaction_blocked', 'tree_fruit_already_consumed_today', 'unknown_accessory_id', 'unknown_action', 'unknown_child_id', 'unknown_food_id',
+  'timeout', 'network_error', 'invalid_response', 'threw'
+]);
+// action 也用明確白名單（不是只檢查格式）：只有前端實際會經過 callPhase2A 的 14 種動作
+// （含 callPetMutationWithRecovery_ 的寫入動作與其狀態查詢）會原樣記錄，其餘一律
+// 'unlisted_action'，避免任何純英文字的自由文字或敏感內容被寫進診斷。
+const _PET_DIAG_KNOWN_ACTIONS_ = new Set([
+  'getPetEconomyData', 'getTreeStatus', 'getPetMutationStatus', 'getTransactionStatus',
+  'initializePet', 'buyPetFood', 'feedPetFood', 'touchPet', 'bathPet',
+  'buyPetAccessory', 'equipPetAccessory', 'openTreeReward', 'consumeTreeFruit', 'resumeOpenFruitForChild'
+]);
+function petDiagSafeAction_(action) {
+  return typeof action === 'string' && _PET_DIAG_KNOWN_ACTIONS_.has(action) ? action : 'unlisted_action';
+}
+function petDiagSafeError_(res) {
+  if (!res || res.ok === true) return undefined;
+  const code = res.error;
+  return typeof code === 'string' && _PET_DIAG_KNOWN_ERROR_CODES_.has(code) ? code : 'unlisted_error_code';
+}
+(function installPetPhase2ADiagWrapper_() {
+  const _origCallPhase2A_ = callPhase2A;
+  callPhase2A = async function (action, payload, options) {
+    // 起始計時也可能失敗（例如時鐘被替換）；量不到就省略 ms，絕不能因此阻止原本的請求。
+    let t0;
+    try { t0 = Date.now(); } catch (clockError) { /* 省略 ms */ }
+    let outcome;
+    let threw = false;
+    try {
+      outcome = await _origCallPhase2A_(action, payload, options);
+      return outcome;
+    } catch (e) {
+      threw = true;
+      throw e;
+    } finally {
+      try {
+        const entry = { action: petDiagSafeAction_(action), reqId: genDiagReqId_() };
+        try { const ms = Date.now() - t0; if (Number.isFinite(ms)) entry.ms = ms; } catch (clockError) { /* 量不到就省略 ms */ }
+        if (threw) {
+          entry.ok = false; entry.error = 'threw';
+        } else if (outcome && typeof outcome === 'object') {
+          entry.ok = outcome.ok === true;
+          const code = petDiagSafeError_(outcome);
+          if (code !== undefined) entry.error = code;
+        } else {
+          entry.ok = false; entry.error = 'invalid_response';
+        }
+        petDiagLog_(entry);
+      } catch (diagError) { /* 診斷本身絕不能影響這次請求 */ }
+    }
+  };
+})();
+
 // R2 修正（覆核打回後重寫）：五個問題一起修。
 // (1) economyLoaded 現在讀 refreshPetAccessoryEquipState_() 這次呼叫真正回傳的
 //     { applied, reason }，不再事後檢查 petShopLastResult_ 是否「目前看起來有效」——
