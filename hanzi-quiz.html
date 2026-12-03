@@ -1,8 +1,21 @@
-<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>國字星球</title>
+<!doctype html><html lang="zh-Hant-TW"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>森林小學</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf4ff;color:#193156;font:18px system-ui,sans-serif}main{max-width:880px;margin:auto;padding:20px}header{background:#24245e;color:#fff;border-radius:28px;padding:24px 28px;display:flex;justify-content:space-between;gap:12px;align-items:center}h1{margin:0;font-size:clamp(32px,7vw,54px)}header p{margin:4px 0;color:#d8dcff}nav{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}button,input,textarea{font:inherit}button{border:0;border-radius:14px;padding:10px 16px;min-height:46px;background:#dfe8ff;color:#233471;font-weight:700;cursor:pointer}button.active,.primary{background:#403aa7;color:white}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #b86500;outline-offset:2px}section,details{background:#fff;border-radius:24px;padding:22px;margin-bottom:14px}small{font-size:15px;color:#4d5677}h2{margin:12px 0;font-size:clamp(24px,5vw,34px)}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.spread{justify-content:space-between}.letters button{font-size:25px;min-width:48px;padding:6px 8px}.words{color:#4d5677}.good{color:#086748}.wrong{color:#9b4200}#feedback{min-height:27px;font-weight:700}progress{width:100%;accent-color:#584cd0}canvas{display:block;width:min(230px,100%);aspect-ratio:1;touch-action:none;border:2px solid #8291b8;border-radius:10px;background:linear-gradient(90deg,transparent 49.6%,#c7d2eb 50%,transparent 50.4%),linear-gradient(transparent 49.6%,#c7d2eb 50%,transparent 50.4%),#f8fbff;margin:12px 0}input,textarea{width:min(100%,420px);padding:10px;border:1px solid #8696ba;border-radius:10px;display:block;margin:8px 0}label{display:block;margin:12px 0}summary{cursor:pointer;font-weight:700}.spark{position:fixed;z-index:2;left:50%;top:47%;pointer-events:none;font-size:60px;animation:pop .75s forwards}@keyframes pop{from{transform:translate(-50%,0) scale(.4);opacity:1}to{transform:translate(-50%,-100px) scale(1.4);opacity:0}}@media(prefers-reduced-motion:reduce){.spark{display:none}}[hidden]{display:none!important}
-.restaurant{background:#eaf8ee;border:1px solid #a8d4b4;border-radius:18px;padding:12px 16px;margin:12px 0;color:#164d37}.restaurant h3,.restaurant p{margin:6px 0}.restaurant summary{color:#1e6448}.restaurant small{color:#24553e}.spark{white-space:nowrap}.restaurant + button{margin-right:8px}</style>
-<main><header><div><h1>✦ 國字星球</h1><p id="gradeNote">115 學年度・南一版・一年級上學期</p></div><button id="sound" aria-pressed="true">🔊 音效</button></header>
+.restaurant{background:#eaf8ee;border:1px solid #a8d4b4;border-radius:18px;padding:12px 16px;margin:12px 0;color:#164d37}.restaurant h3,.restaurant p{margin:6px 0}.restaurant summary{color:#1e6448}.restaurant small{color:#24553e}.spark{white-space:nowrap}.restaurant + button{margin-right:8px}/* Forest Restaurant palette and card styling */
+:root{--cocoa:#3d2b1f;--mango:#ffb830;--paper:#fcfaf2;--cream:#f6ebdd}
+body{background:var(--paper);color:var(--cocoa)}
+header,section,details{border:3px solid var(--cocoa);border-radius:18px;box-shadow:3px 4px 0 var(--cocoa)}
+header{background:var(--mango);color:var(--cocoa);padding:16px;flex-wrap:wrap}
+h1{font-size:clamp(25px,6vw,40px)}
+header p,small,.words{color:#654a39}
+#sound{white-space:nowrap}
+button{background:var(--cream);color:var(--cocoa);border:2px solid var(--cocoa);border-radius:12px}
+button.active,.primary{background:var(--mango);color:var(--cocoa)}
+details.restaurant{background:#fff8e7;color:var(--cocoa);border:3px solid var(--cocoa)}
+details.restaurant summary,details.restaurant small{color:var(--cocoa)}
+progress{accent-color:#b86d16}
+</style>
+<main><header><div><h1>🌲 森林小學</h1><p id="gradeNote">115 學年度・南一版・一年級上學期</p></div><button id="sound" aria-pressed="true">🔊 音效</button></header>
 <nav id="gradeSelector" aria-label="選年級"><button id="gradeOne" class="active" aria-pressed="true">小一上</button><button id="gradeFive" aria-pressed="false">小五上</button></nav>
 <details class="restaurant"><summary>🪙 連結森林餐館金幣</summary>
 <p id="coinLinkStatus" role="status"></p>
