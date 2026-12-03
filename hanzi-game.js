@@ -208,7 +208,7 @@ function strokePad(parent,char,complete,position) {
   function paint() {
     ctx.clearRect(0,0,100,100);
     if(hint && model[accepted.length]) {
-      const guide=model[accepted.length];
+      const guide=nextGuide();
       line(guide,'#9faaf1',3);
       ctx.beginPath(); ctx.arc(...guide[0],2.6,0,Math.PI*2);ctx.fillStyle='#4238b3';ctx.fill();
     }
@@ -230,26 +230,41 @@ function strokePad(parent,char,complete,position) {
   }
   function point(event) {
     const bounds=canvas.getBoundingClientRect();
-    return [(event.clientX-bounds.left)*100/bounds.width,(event.clientY-bounds.top)*100/bounds.height];
+    return [(event.clientX-bounds.left-canvas.clientLeft)*100/canvas.clientWidth,
+      (event.clientY-bounds.top-canvas.clientTop)*100/canvas.clientHeight];
   }
-  canvas.onpointerdown=event=>{
-    if(solved || accepted.length===model.length || pointer!==null) return;
-    pointer=event.pointerId;
-    canvas.setPointerCapture(pointer);
-    trace=[point(event)];
-  };
-  canvas.onpointermove=event=>{
-    if(event.pointerId!==pointer) return;
-    trace.push(point(event)); paint();
-  };
-  canvas.onpointercancel=event=>{
-    if(event.pointerId!==pointer) return;
-    pointer=null; trace=[]; paint();
-  };
-  canvas.onpointerup=event=>{
-    if(event.pointerId!==pointer) return;
-    pointer=null; trace.push(point(event));
+  function nextGuide() {
     const guide=model[accepted.length];
+    if(char!=='叮' || accepted.length!==2) return guide;
+    // Close the mouth radical at the ends of the child's two vertical strokes.
+    return guide.map((_,i)=>{
+      const t=i/(guide.length-1);
+      return [0,1].map(axis=>{
+        const left=accepted[0].at(-1)[axis]-model[0].at(-1)[axis];
+        const right=accepted[1].at(-1)[axis]-model[1].at(-1)[axis];
+        return guide[i][axis]+Math.max(-30,Math.min(30,left*(1-t)+right*t));
+      });
+    });
+  }
+  function begin(id,event) {
+    if(solved || accepted.length===model.length || pointer!==null || !canvas.clientWidth) return false;
+    pointer=id;
+    trace=[point(event)];
+    paint();
+    return true;
+  }
+  function move(id,event) {
+    if(id!==pointer) return;
+    trace.push(point(event)); paint();
+  }
+  function cancel(id) {
+    if(id!==pointer) return;
+    pointer=null; trace=[]; paint();
+  }
+  function finish(id,event) {
+    if(id!==pointer) return;
+    pointer=null; trace.push(point(event));
+    const guide=nextGuide();
     const actual=sample(trace), reference=sample(guide);
     // Measure placement separately so an offset does not distort the shape or direction score.
     const shift=[0,1].map(axis=>actual.reduce((sum,point,i)=>sum+point[axis]-reference[i][axis],0)/actual.length);
@@ -271,7 +286,32 @@ function strokePad(parent,char,complete,position) {
       hint=true;
     }
     trace=[]; paint();
+  }
+  // Use native touch events for touch input, including inside mobile Safari iframes.
+  const hasTouch='ontouchstart' in window;
+  if(hasTouch) {
+    canvas.addEventListener('touchstart',event=>{
+      const touch=event.changedTouches[0];
+      if(touch && begin('touch:'+touch.identifier,touch)) event.preventDefault();
+    },{passive:false});
+    for(const [type,handler] of [['touchmove',move],['touchend',finish],['touchcancel',cancel]]) {
+      canvas.addEventListener(type,event=>{
+        const touch=Array.from(event.changedTouches).find(item=>'touch:'+item.identifier===pointer);
+        if(!touch) return;
+        event.preventDefault();
+        handler('touch:'+touch.identifier,touch);
+      },{passive:false});
+    }
+  }
+  canvas.onpointerdown=event=>{
+    if(hasTouch && event.pointerType==='touch') return;
+    if(begin(event.pointerId,event)) {
+      try { canvas.setPointerCapture(event.pointerId); } catch {}
+    }
   };
+  canvas.onpointermove=event=>move(event.pointerId,event);
+  canvas.onpointerup=event=>finish(event.pointerId,event);
+  canvas.onpointercancel=canvas.onlostpointercapture=event=>cancel(event.pointerId);
   const controls=document.createElement('div');
   controls.className='row'; parent.append(controls);
   button('提示下一筆',()=>{if(!solved){hint=true;paint();}},controls);
