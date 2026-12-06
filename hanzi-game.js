@@ -177,18 +177,50 @@ function strokePad(parent,char,complete,position) {
     return [(event.clientX-bounds.left-canvas.clientLeft)*100/canvas.clientWidth,
       (event.clientY-bounds.top-canvas.clientTop)*100/canvas.clientHeight];
   }
+  const references=model.map(sample);
+  const center=points=>[0,1].map(axis=>points.reduce((sum,point)=>sum+point[axis],0)/points.length);
+
+  // Align the whole character with one translation and uniform scale.
+  function fit(strokes) {
+    if(!strokes.length) return point=>point;
+    const expected=references.slice(0,strokes.length).flat();
+    const written=strokes.flat();
+    const origin=center(expected), target=center(written);
+    let variance=0, covariance=0;
+    expected.forEach((point,i)=>{
+      for(let axis=0;axis<2;axis++) {
+        const delta=point[axis]-origin[axis];
+        variance+=delta*delta;
+        covariance+=delta*(written[i][axis]-target[axis]);
+      }
+    });
+    const scale=Math.max(.5,Math.min(1.6,variance ? covariance/variance : 1));
+    return point=>point.map((value,axis)=>target[axis]+scale*(value-origin[axis]));
+  }
   function nextGuide() {
-    const guide=model[accepted.length];
-    if(char!=='叮' || accepted.length!==2) return guide;
-    // Close the mouth radical at the ends of the child's two vertical strokes.
-    return guide.map((_,i)=>{
+    const align=fit(accepted.map(sample));
+    if(char!=='叮' || accepted.length!==2) return model[accepted.length].map(align);
+    // Preserve the guide that closes the bottom of the child's mouth radical.
+    return model[2].map((point,i,guide)=>{
       const t=i/(guide.length-1);
-      return [0,1].map(axis=>{
-        const left=accepted[0].at(-1)[axis]-model[0].at(-1)[axis];
-        const right=accepted[1].at(-1)[axis]-model[1].at(-1)[axis];
-        return guide[i][axis]+Math.max(-30,Math.min(30,left*(1-t)+right*t));
+      return align(point).map((value,axis)=>{
+        const left=accepted[0].at(-1)[axis]-align(model[0].at(-1))[axis];
+        const right=accepted[1].at(-1)[axis]-align(model[1].at(-1))[axis];
+        return value+left*(1-t)+right*t;
       });
     });
+  }
+  function strokeError(actual,reference) {
+    const actualCenter=center(actual), referenceCenter=center(reference);
+    const spread=(points,mid)=>Math.hypot(...points.map(point=>distance(point,mid)));
+    const scale=spread(actual,actualCenter)/(spread(reference,referenceCenter)||1);
+    const aligned=actual.map(point=>point.map((value,axis)=>
+      (value-actualCenter[axis])/(scale||1)+referenceCenter[axis]));
+    const errors=aligned.map((point,i)=>distance(point,reference[i]));
+    const forward=distance(aligned[0],reference[0])+distance(aligned.at(-1),reference.at(-1));
+    const reverse=distance(aligned[0],reference.at(-1))+distance(aligned.at(-1),reference[0]);
+    return {scale, reversed:forward>reverse+2,
+      mean:errors.reduce((sum,error)=>sum+error,0)/errors.length, max:Math.max(...errors)};
   }
   function begin(id,event) {
     if(solved || accepted.length===model.length || pointer!==null || !canvas.clientWidth) return false;
@@ -208,24 +240,35 @@ function strokePad(parent,char,complete,position) {
   function finish(id,event) {
     if(id!==pointer) return;
     pointer=null; trace.push(point(event));
-    const guide=nextGuide();
-    const actual=sample(trace), reference=sample(guide);
-    // Measure placement separately so an offset does not distort the shape or direction score.
-    const shift=[0,1].map(axis=>actual.reduce((sum,point,i)=>sum+point[axis]-reference[i][axis],0)/actual.length);
-    const aligned=actual.map(([x,y])=>[x-shift[0],y-shift[1]]);
-    const errors=aligned.map((point,i)=>distance(point,reference[i]));
-    const direction=distance(aligned[0],reference[0])+distance(aligned.at(-1),reference.at(-1));
-    const reversed=distance(aligned[0],reference.at(-1))+distance(aligned.at(-1),reference[0]);
-    const ok=Math.hypot(...shift)<=22 &&
-      errors.reduce((sum,error)=>sum+error,0)/errors.length<=10 &&
-      Math.max(...errors)<=21 && direction<=reversed+2 &&
-      distance(trace[0],trace.at(-1))>=distance(guide[0],guide.at(-1))*.42;
+    const index=accepted.length;
+    const actual=sample(trace), previous=accepted.map(sample);
+    const shape=strokeError(actual,references[index]);
+    const shapeMatches=shape.scale>=.28 && !shape.reversed && shape.mean<=10 && shape.max<=21;
+    const proposed=[...previous,actual];
+    const align=fit(proposed);
+    const writtenCenters=proposed.map(center);
+    const expectedCenters=references.map(center);
+    const followsStructure=writtenCenters.every((mid,i)=>
+      distance(mid,align(expectedCenters[i]))<=18);
+    // Compare look-alike strokes against the alignment established before this attempt.
+    const previousFit=fit(previous);
+    const writtenCenter=writtenCenters[index];
+    const expectedGap=distance(writtenCenter,center(nextGuide()));
+    const outOfOrder=index>0 && references.some((reference,i)=>{
+      if(i===index) return false;
+      const other=strokeError(actual,reference);
+      const otherGap=distance(writtenCenter,previousFit(expectedCenters[i]));
+      return !other.reversed && other.mean+otherGap+7<shape.mean+expectedGap &&
+        distance(previousFit(expectedCenters[i]),previousFit(expectedCenters[index]))>=10;
+    });
+    const ok=shapeMatches && followsStructure && !outOfOrder;
     if(ok) {
       accepted.push(trace); hint=false;
       if(accepted.length===model.length) complete();
       else $('feedback').textContent='這一筆對了，繼續寫。';
     } else {
-      const error='第 '+(accepted.length+1)+' 筆'+(direction>reversed+2?'方向不符':'順序、位置或筆形不符');
+      const reason=outOfOrder?'順序不符':shape.reversed?'方向不符':!shapeMatches?'筆形不符':'與前面筆畫的相對位置不符';
+      const error='第 '+(index+1)+' 筆'+reason;
       feedback(false,error+'。從藍點開始再寫一次。',position ? '第 '+position+' 字・'+error : error);
       hint=true;
     }
