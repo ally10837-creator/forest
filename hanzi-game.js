@@ -240,6 +240,11 @@ function strokePad(parent,char,complete,position) {
   function finish(id,event) {
     if(id!==pointer) return;
     pointer=null; trace.push(point(event));
+    // A tap readies the pad without submitting a stroke or losing the score.
+    if(trace.every(samplePoint=>distance(samplePoint,trace[0])<1)) {
+      trace=[]; paint();
+      return;
+    }
     const index=accepted.length;
     const actual=sample(trace), previous=accepted.map(sample);
     const shape=strokeError(actual,references[index]);
@@ -279,20 +284,32 @@ function strokePad(parent,char,complete,position) {
   if(hasTouch) {
     canvas.addEventListener('touchstart',event=>{
       const touch=event.changedTouches[0];
-      if(touch && begin('touch:'+touch.identifier,touch)) event.preventDefault();
+      if(!touch || !event.cancelable) return;
+      // Safari can interrupt a drag during scrolling and omit its end event.
+      const continuesStroke=Array.from(event.touches).some(item=>
+        item.identifier!==touch.identifier && 'touch:'+item.identifier===pointer);
+      if(continuesStroke) {
+        event.preventDefault();
+        return;
+      }
+      if(pointer!==null) cancel(pointer);
+      if(begin('touch:'+touch.identifier,touch)) event.preventDefault();
     },{passive:false});
     for(const [type,handler] of [['touchmove',move],['touchend',finish],['touchcancel',cancel]]) {
       canvas.addEventListener(type,event=>{
         const touch=Array.from(event.changedTouches).find(item=>'touch:'+item.identifier===pointer);
         if(!touch) return;
-        event.preventDefault();
-        handler('touch:'+touch.identifier,touch);
+        if(event.cancelable) event.preventDefault();
+        if(type==='touchmove' && !event.cancelable) cancel(pointer);
+        else handler('touch:'+touch.identifier,touch);
       },{passive:false});
     }
   }
   canvas.onpointerdown=event=>{
-    if(hasTouch && event.pointerType==='touch') return;
+    if((hasTouch && event.pointerType==='touch') || !event.isPrimary || event.button!==0) return;
+    if(pointer!==null) cancel(pointer);
     if(begin(event.pointerId,event)) {
+      event.preventDefault();
       try { canvas.setPointerCapture(event.pointerId); } catch {}
     }
   };
@@ -302,7 +319,7 @@ function strokePad(parent,char,complete,position) {
   const controls=document.createElement('div');
   controls.className='row'; parent.append(controls);
   button('提示下一筆',()=>{if(!solved){hint=true;paint();}},controls);
-  button('擦掉重寫',()=>{if(!solved && pointer===null){accepted=[];trace=[];hint=false;paint();}},controls);
+  button('擦掉重寫',()=>{if(!solved){pointer=null;accepted=[];trace=[];hint=false;paint();}},controls);
   paint();
 }
 function typed(parent,expected,placeholder) {
