@@ -225,6 +225,7 @@ function strokePad(parent,char,complete,position) {
   function begin(id,event) {
     if(solved || accepted.length===model.length || pointer!==null || !canvas.clientWidth) return false;
     pointer=id;
+    canvas.classList.add("writing-ready");
     trace=[point(event)];
     paint();
     return true;
@@ -254,7 +255,7 @@ function strokePad(parent,char,complete,position) {
     const writtenCenters=proposed.map(center);
     const expectedCenters=references.map(center);
     const followsStructure=writtenCenters.every((mid,i)=>
-      distance(mid,align(expectedCenters[i]))<=18);
+      distance(mid,align(expectedCenters[i]))<=27);
     // Compare look-alike strokes against the alignment established before this attempt.
     const previousFit=fit(previous);
     const writtenCenter=writtenCenters[index];
@@ -263,8 +264,8 @@ function strokePad(parent,char,complete,position) {
       if(i===index) return false;
       const other=strokeError(actual,reference);
       const otherGap=distance(writtenCenter,previousFit(expectedCenters[i]));
-      return !other.reversed && other.mean+otherGap+7<shape.mean+expectedGap &&
-        distance(previousFit(expectedCenters[i]),previousFit(expectedCenters[index]))>=10;
+      return !other.reversed && other.mean<=10 && otherGap<=10 && expectedGap>=24 &&
+        other.mean+otherGap+14<shape.mean+expectedGap;
     });
     const ok=shapeMatches && followsStructure && !outOfOrder;
     if(ok) {
@@ -274,39 +275,19 @@ function strokePad(parent,char,complete,position) {
     } else {
       const reason=outOfOrder?'順序不符':shape.reversed?'方向不符':!shapeMatches?'筆形不符':'與前面筆畫的相對位置不符';
       const error='第 '+(index+1)+' 筆'+reason;
-      feedback(false,error+'。從藍點開始再寫一次。',position ? '第 '+position+' 字・'+error : error);
+      const message=error+'。再試一次。';
+      if(shapeMatches && !outOfOrder) {
+        $('feedback').textContent=message;
+        $('feedback').className='';
+      } else {
+        feedback(false,message,position ? '第 '+position+' 字・'+error : error);
+      }
       hint=true;
     }
     trace=[]; paint();
   }
-  // Use native touch events for touch input, including inside mobile Safari iframes.
-  const hasTouch='ontouchstart' in window;
-  if(hasTouch) {
-    canvas.addEventListener('touchstart',event=>{
-      const touch=event.changedTouches[0];
-      if(!touch || !event.cancelable) return;
-      // Safari can interrupt a drag during scrolling and omit its end event.
-      const continuesStroke=Array.from(event.touches).some(item=>
-        item.identifier!==touch.identifier && 'touch:'+item.identifier===pointer);
-      if(continuesStroke) {
-        event.preventDefault();
-        return;
-      }
-      if(pointer!==null) cancel(pointer);
-      if(begin('touch:'+touch.identifier,touch)) event.preventDefault();
-    },{passive:false});
-    for(const [type,handler] of [['touchmove',move],['touchend',finish],['touchcancel',cancel]]) {
-      canvas.addEventListener(type,event=>{
-        const touch=Array.from(event.changedTouches).find(item=>'touch:'+item.identifier===pointer);
-        if(!touch) return;
-        if(event.cancelable) event.preventDefault();
-        if(type==='touchmove' && !event.cancelable) cancel(pointer);
-        else handler('touch:'+touch.identifier,touch);
-      },{passive:false});
-    }
-  }
   canvas.onpointerdown=event=>{
-    if((hasTouch && event.pointerType==='touch') || !event.isPrimary || event.button!==0) return;
+    if(!event.isPrimary || event.button!==0) return;
     if(pointer!==null) cancel(pointer);
     if(begin(event.pointerId,event)) {
       event.preventDefault();
