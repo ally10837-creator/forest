@@ -562,3 +562,18 @@ if(embeddedGrade===5 && grade!==5) switchGrade(5,false);
 showGrades();
 start(0,false);
 startPiggyBank();
+
+// Let the restaurant page own vertical scrolling on mobile. The quiz keeps its
+// existing position in the page as its contents change between questions.
+if (embeddedGrade && window.frameElement) {
+  const quizFrame = window.frameElement;
+  const quizContent = document.querySelector('main');
+  const resizeQuizFrame = () => {
+    const height = Math.ceil(quizContent.getBoundingClientRect().height);
+    if (height > 0 && quizFrame.style.height !== height + 'px') {
+      quizFrame.style.height = height + 'px';
+    }
+  };
+  new ResizeObserver(resizeQuizFrame).observe(quizContent);
+  resizeQuizFrame();
+}
