@@ -22,8 +22,12 @@ const taipeiDay = () => new Intl.DateTimeFormat('sv-SE', {
   timeZone:'Asia/Taipei', year:'numeric', month:'2-digit', day:'2-digit'
 }).format(new Date());
 
-// 單題寫入遇到短暫斷線、伺服器忙碌時，用「同一個日期、課次、題號」重送：
-// 後端依帳戶、日期、課次、題號去重，重送不會多算。領取不自動重送，按鈕仍在，由孩子再按一次（後端同樣只入帳一次）。
+// 重新選課、再玩一次才換輪次。網路重送沿用原請求，避免同一題多算。
+function newPiggyRound() {
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  const roundId=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+  return {account:piggyAccount(),roundId};
+}
 const piggyRetryDelays = [2000, 6000, 15000];
 function piggyRequest(action, details = {}, account = piggyAccount(), date = taipeiDay(), attempt = 0) {
   piggyQueue = piggyQueue.then(async () => {
@@ -63,9 +67,9 @@ function refreshPiggyBank() {
 }
 // 年級與頁面都準備好之後才第一次讀取，避免先讀到預設的小一再切到小五而多送一次請求。
 function startPiggyBank() { piggyReady = true; refreshPiggyBank(); }
-function recordPiggyBankAnswer(account, lesson, question) {
+function recordPiggyBankAnswer({account,roundId}, lesson, question) {
   if (!account || (account.grade===1 && lesson>=lessons.length)) return;
-  piggyRequest('hanziPiggyAnswer', { lesson, question }, account);
+  piggyRequest('hanziPiggyAnswer', { lesson, question, roundId }, account);
 }
 let piggyDisplayedDay = taipeiDay();
 setInterval(() => {

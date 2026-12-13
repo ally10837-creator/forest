@@ -344,6 +344,97 @@ function cloze(kind,text,answer,instruction) {
   const display=where<0 ? blanks(answer) : text.slice(0,where)+blanks(answer)+text.slice(where+answer.length);
   return {kind,display,answer,voice:instruction ? instruction+'。'+text+'。' : text};
 }
+// 每課維持後端核定題數。替換部分延伸題，不減少生字聽寫。
+const sentenceStrips = {
+  1:[
+    ['小船|向前|走','小魚|游到|船下'],
+    ['妹妹|張開|雙手','弟弟|留下了|一個手印'],
+    ['我們|一起|吹泡泡','泡泡|飛到|天上'],
+    ['爸爸|向朋友|打招呼','我|想和你|做朋友'],
+    ['這個星球|有|一條河流','外星人|住在|哪裡'],
+    ['小金魚|搖著|尾巴','兩條金魚|都在|吐泡泡'],
+    ['爸爸|貼上|紅春聯','我們|把福字|貼在門上']
+  ],
+  5:[
+    ['大家|一起募集|防蚊用的蚊帳','同學們|把書|捐贈給圖書館'],
+    ['攝影師|拍攝了|壯麗的山巒','遠方的山巒|籠罩在|雲霧中'],
+    ['攀岩繩|必須|十分堅韌','這面岩壁|比想像中|更陡峭'],
+    ['雨水|滋潤了|乾燥的土地','這件陶器的造型|雖然樸實|卻很耐看'],
+    ['這家公司|決定註冊|新的商標','優良的服務|能為企業|建立商譽'],
+    ['插畫家|用細膩的筆觸|描繪人物','有趣的劇情|讓觀眾|笑個不停'],
+    ['我們|先釐清|事情的脈絡','妹妹|做了一張|精緻的卡片'],
+    ['妹妹|終於|康復了','她|勇敢地面對|種種威脅'],
+    ['每天跑步|可以鍛鍊|我們的體力','這段山路|比平地的道路|更加崎嶇'],
+    ['爺爺|吟唱著|熟悉的詩句','他|喜歡山裡|恬淡的生活'],
+    ['大家|為迷路的登山客|祈禱','這道疤痕|讓他想起|童年的往事'],
+    ['船員|把木頭|綁成木筏','小船|在退潮時|擱淺了']
+  ]
+};
+const patterns = [
+  ['上下 → 上上下下，大小 → 大大＿＿','小小'],
+  ['我在招手，妹妹也在招手。我在笑，妹妹＿在笑。','也'],
+  ['一朵一朵的花，一個一個的＿＿。（吹出來的圓球）','泡泡'],
+  ['點頭 → 點點頭，招手 → ＿招手','招'],
+  ['我住在這裡。你住在＿裡？（問地方）','哪'],
+  ['一條魚 → 兩條魚，一句話 → ＿句話','兩'],
+  ['好 → 好不好，來 → 來＿來','不']
+];
+function addExamPractice(index,extrasForLesson,words) {
+  const choices=sentenceStrips[grade][index];
+  if(!choices) return;
+  const parts=shuffle([...choices])[0].split('|');
+  const answer=parts.join('');
+  const tiles=shuffle([...parts]);
+  if(tiles.join('')===answer) tiles.push(tiles.shift());
+  const display='依序點詞卡，排成一句話。';
+  extrasForLesson[1]={kind:'排排看',display,tiles,answer,voice:display+tiles.join('，')};
+  const candidates=words.split(/\s+/).filter(w=>w.length===2 && [...w].every(strokeData));
+  if(candidates.length) {
+    const word=shuffle(candidates)[0];
+    const missing=Math.random()<0.5?0:1;
+    extrasForLesson[0]=cloze('聽音組詞',word,word[missing],'聽一聽，寫出缺少的字');
+  }
+  if(grade===1) {
+    const [text,solution]=patterns[index];
+    extrasForLesson[2]={kind:'照樣寫',display:text,answer:solution,
+      voice:'照樣寫。'+text.replace('→','變成').replace(/＿+/g,'空格')};
+  }
+}
+function orderSentence(box,q) {
+  const line=document.createElement('p');
+  line.setAttribute('aria-live','polite');
+  const row=document.createElement('div');
+  row.className='row';
+  box.append(line,row);
+  const selected=[];
+  function update() {
+    line.textContent=selected.map(b=>b.textContent).join('')+' □'.repeat(q.tiles.length-selected.length);
+    undo.disabled=!selected.length || solved;
+    submit.disabled=selected.length!==q.tiles.length || solved;
+  }
+  for(const word of q.tiles) {
+    const tile=button(word,()=>{
+      if(solved || tile.disabled) return;
+      selected.push(tile);
+      tile.disabled=true;
+      update();
+    },row);
+  }
+  const undo=button('退一格',()=>{
+    if(solved || !selected.length) return;
+    selected.pop().disabled=false;
+    update();
+  },box);
+  const submit=button('確定',()=>{
+    if(solved || selected.length!==q.tiles.length) return;
+    const attempt=selected.map(b=>b.textContent).join('');
+    const ok=attempt===q.answer;
+    feedback(ok,ok?'答對了！':'再排一次，想想誰做了什麼。',attempt);
+    if(!ok) selected.splice(0).forEach(b=>b.disabled=false);
+    update();
+  },box,'primary');
+  update();
+}
 function makeQuestions(index) {
   const [,chars,words,profile,customRadicals]=currentLessons()[index];
   const [representative,,radical,strokes,word,sentence]=profile.split('|');
@@ -375,6 +466,7 @@ function makeQuestions(index) {
       extrasForLesson.push(cloze('造句・補完整句子',example,phrase,'聽句子，寫出底線缺少的詞語'));
     }
   });
+  addExamPractice(index,extrasForLesson,words);
   const earliest=Math.min(5,ordered.length);
   extrasForLesson.forEach((item,i)=>{
     const slot=Math.min(ordered.length,earliest+i*6);
@@ -399,7 +491,9 @@ function render(focus=false,readAloud=false) {
     prompt.textContent=q.display;
     expectedAnswer=q.answer;
     button('🔈 聽題目',()=>speak(q.voice),box);
-    if(q.numeric) {
+    if(q.tiles) {
+      orderSentence(box,q);
+    } else if(q.numeric) {
       typed(box,[q.answer],'輸入總筆畫');
       box.querySelector('input').inputMode='numeric';
     } else if([...q.answer].every(strokeData)) {
@@ -467,7 +561,7 @@ function render(focus=false,readAloud=false) {
   if(focus) prompt.focus();
 }
 function start(index,focus=true) {
-  linkedRound=piggyAccount();
+  linkedRound=newPiggyRound();
   active=index; step=0; stars=0; firstTry=0; mistakes=[]; round++;
   $('tabs').replaceChildren();
   const all=currentLessons();
