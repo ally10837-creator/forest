@@ -561,7 +561,15 @@ function render(focus=false,readAloud=false) {
   if(focus) prompt.focus();
 }
 function start(index,focus=true) {
-  linkedRound=newPiggyRound();
+  clearTimeout(advanceTimer);
+  window.speechSynthesis?.cancel();
+  linkedRound=null;
+  questions=[];
+  $('quiz').hidden=true;
+  $('answer').replaceChildren();
+  $('prompt').textContent='';
+  $('feedback').textContent='';
+  $('review').hidden=false;
   active=index; step=0; stars=0; firstTry=0; mistakes=[]; round++;
   $('tabs').replaceChildren();
   const all=currentLessons();
@@ -571,9 +579,7 @@ function start(index,focus=true) {
   });
   $('letters').replaceChildren(); $('practice').replaceChildren();
   const [,chars,words]=all[index];
-  clearTimeout(advanceTimer);
-  questions=makeQuestions(index);
-  $('bar').max=questions.length;
+  $('reviewTitle').textContent=all[index][0]+'・本課生字';
   [...new Set(chars)].forEach(char=>button(char,()=>{
     speak(char);
     const practice=$('practice'); practice.replaceChildren();
@@ -581,8 +587,20 @@ function start(index,focus=true) {
     pad(practice,char);
   },$('letters')));
   $('words').textContent=words.split(/\s+/).filter(Boolean).join('　');
-  render(focus,focus);
+  if(focus) $('reviewTitle').focus();
 }
+$('beginQuiz').onclick=()=>{
+  if($('review').hidden) return;
+  questions=makeQuestions(active);
+  linkedRound=newPiggyRound();
+  $('review').hidden=true;
+  $('practice').replaceChildren();
+  $('letters').replaceChildren();
+  $('words').textContent='';
+  $('bar').max=questions.length;
+  $('quiz').hidden=false;
+  render(true,true);
+};
 function showGrades() {
   $('grades').replaceChildren();
   const visibleGrades=grades.filter(entry=>grade===5 ? entry.grade===5 && entry.edition===gradeFiveEdition : (entry.grade||1)===1);
