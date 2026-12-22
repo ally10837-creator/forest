@@ -435,6 +435,44 @@ function orderSentence(box,q) {
   },box,'primary');
   update();
 }
+// 每課三個題型各用一格部首題，保留全課生字和後端題號範圍。
+const lastFiveVariants=new Map();
+function mixFiveSkills(index,ordered) {
+  const bank=fiveSkills[index];
+  const previous=lastFiveVariants.get(index);
+  const variants=previous ? previous.map(n=>1-n) : [0,0,0].map(()=>Math.floor(Math.random()*2));
+  lastFiveVariants.set(index,variants);
+  const [display,answer,...others]=bank[variants[0]];
+  const [line,correction]=bank[2+variants[1]];
+  const [char,wordA,soundA,wordB,soundB]=bank[4];
+  const second=variants[2];
+  const tasks=shuffle([
+    {kind:'課文理解',display,answer,choices:shuffle([answer,...others]),voice:display},
+    {kind:'形近字改錯',display:'寫出【 】裡應該用的字。'+line,answer:correction,voice:'請改正括號裡的錯字。'},
+    {kind:'多音字',display:'「'+(second?wordB:wordA)+'」的「'+char+'」怎麼讀？',
+      answer:second?soundB:soundA,choices:shuffle([soundA,soundB]),voice:'請選出這個字在詞語中的讀音。'}
+  ]);
+  [3,13,25].forEach((slot,i)=>{
+    if(ordered[slot]?.kind==='寫部首') ordered[slot]=tasks[i];
+  });
+}
+function chooseAnswer(box,q) {
+  const options=document.createElement('div');
+  options.className='quiz-options';
+  box.append(options);
+  for(const option of q.choices) {
+    const choice=button(option,()=>{
+      if(solved || choice.disabled) return;
+      const ok=option===q.answer;
+      choice.disabled=true;
+      if(ok) {
+        choice.classList.add('active');
+        for(const item of options.children) item.disabled=true;
+      }
+      feedback(ok,ok?'答對了！':'再想想，換一個答案。',option);
+    },options);
+  }
+}
 function makeQuestions(index) {
   const [,chars,words,profile,customRadicals]=currentLessons()[index];
   const [representative,,radical,strokes,word,sentence]=profile.split('|');
@@ -454,6 +492,7 @@ function makeQuestions(index) {
     const answer=customRadicals?.[char] || (grade===1 && index>=lessons.length && char===representative ? radical : dictionaryRadicals[char]);
     if(answer) ordered.push({kind:'寫部首',target:char,display:'「'+char+'」的部首是 '+blanks(answer),answer,voice:char+'的部首是什麼？'});
   });
+  if(grade===5) mixFiveSkills(index,ordered);
   const extrasForLesson=[];
   const pairs=[[word,sentence]];
   const secondPair=grade===5 ? gradeFive[index].slice(4) : languagePractice[index];
@@ -491,7 +530,9 @@ function render(focus=false,readAloud=false) {
     prompt.textContent=q.display;
     expectedAnswer=q.answer;
     button('🔈 聽題目',()=>speak(q.voice),box);
-    if(q.tiles) {
+    if(q.choices) {
+      chooseAnswer(box,q);
+    } else if(q.tiles) {
       orderSentence(box,q);
     } else if(q.numeric) {
       typed(box,[q.answer],'輸入總筆畫');
